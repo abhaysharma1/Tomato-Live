@@ -10,6 +10,7 @@ import { openApiDocument } from "./openapi.js";
 import { authRoutes } from "../features/auth/routes.js";
 import { orderRoutes } from "../features/orders/routes.js";
 import { paymentRoutes } from "../features/payments/routes.js";
+import { locationRoutes } from "../features/locations/routes.js";
 
 interface RequestWithRawBody extends Request {
   rawBody?: Buffer;
@@ -91,6 +92,7 @@ export function createApp({
   app.use("/api", authRoutes(pool, env));
   app.use("/api/orders", orderRoutes(pool, env));
   app.use("/api/payments", paymentRoutes(pool, env));
+  app.use("/api/riders", locationRoutes(locationRedis, env));
   app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

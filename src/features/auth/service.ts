@@ -51,8 +51,15 @@ export class AuthService {
       id: string;
       role: UserRole;
       password_hash: string | null;
+      rider_id: string | null;
+      restaurant_id: string | null;
     }>(
-      "SELECT id, role, password_hash FROM users WHERE lower(email) = lower($1)",
+      `SELECT users.id, users.role, users.password_hash,
+              riders.id AS rider_id, restaurants.id AS restaurant_id
+         FROM users
+         LEFT JOIN riders ON riders.user_id = users.id
+         LEFT JOIN restaurants ON restaurants.user_id = users.id
+        WHERE lower(users.email) = lower($1)`,
       [email],
     );
     const row = result.rows[0];
@@ -66,7 +73,12 @@ export class AuthService {
         "Email or password is incorrect",
       );
     }
-    const user = { id: row.id, role: row.role };
+    const user: AuthenticatedUser = {
+      id: row.id,
+      role: row.role,
+      ...(row.rider_id ? { rider_id: row.rider_id } : {}),
+      ...(row.restaurant_id ? { restaurant_id: row.restaurant_id } : {}),
+    };
     return { ...user, token: issueToken(user, this.env) };
   }
 
@@ -98,9 +110,10 @@ export class AuthService {
           "INSERT INTO riders (id, user_id, capacity) VALUES ($1, $2, $3)",
           [riderId, user.id, input.riderCapacity],
         );
+        const riderActor: AuthenticatedUser = { ...user, rider_id: riderId };
         riders.push({
           id: riderId,
-          token: issueToken(user, this.env),
+          token: issueToken(riderActor, this.env),
           capacity: input.riderCapacity,
         });
       }
@@ -133,9 +146,13 @@ export class AuthService {
             longitude,
           ],
         );
+        const restaurantActor: AuthenticatedUser = {
+          ...user,
+          restaurant_id: restaurantId,
+        };
         restaurants.push({
           id: restaurantId,
-          token: issueToken(user, this.env),
+          token: issueToken(restaurantActor, this.env),
         });
       }
       for (let i = 0; i < input.customers; i += 1) {

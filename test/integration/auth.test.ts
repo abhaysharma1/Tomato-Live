@@ -114,6 +114,7 @@ describe.skipIf(!testDatabaseUrl)("authentication and evaluator actors", () => {
     });
     const rider = verifyToken(result.body.riders[0].token, env);
     expect(rider.role).toBe("RIDER");
+    expect(rider.rider_id).toBe(result.body.riders[0].id);
     const persisted = await pool.query("SELECT role FROM users WHERE id = $1", [
       rider.id,
     ]);

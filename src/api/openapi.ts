@@ -250,6 +250,48 @@ export const openApiDocument = {
         },
       },
     },
+    "/api/riders/{riderId}/location": {
+      post: {
+        summary: "Store the authenticated rider's current location",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "riderId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["lat", "lng"],
+                properties: {
+                  lat: { type: "number", minimum: -90, maximum: 90 },
+                  lng: { type: "number", minimum: -180, maximum: 180 },
+                  speed: { type: "number", minimum: 0, maximum: 100 },
+                  heading: {
+                    type: "number",
+                    minimum: 0,
+                    exclusiveMaximum: 360,
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "204": { description: "Location stored; rider is online" },
+          "400": { description: "Invalid rider ID or location payload" },
+          "401": { description: "Missing, invalid, or expired rider token" },
+          "403": { description: "Token does not own this rider resource" },
+          "503": { description: "Location Redis is unavailable" },
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {
