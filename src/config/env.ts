@@ -17,13 +17,39 @@ const envSchema = z
       .default("postgres://tomato:tomato_dev_only@localhost:5432/tomato_live"),
     REDIS_LOCATION_URL: z.string().url().default("redis://localhost:6379/0"),
     REDIS_QUEUE_URL: z.string().url().default("redis://localhost:6380/0"),
-    EVAL_ENDPOINTS_ENABLED: z
+    ENABLE_EVAL_ENDPOINTS: z
       .enum(["true", "false"])
       .default("false")
       .transform((value) => value === "true"),
+    JWT_SECRET: z
+      .string()
+      .min(32)
+      .default("local-development-jwt-secret-change-me-32"),
+    JWT_ISSUER: z.string().min(1).default("tomato-live"),
+    JWT_AUDIENCE: z.string().min(1).default("tomato-live-api"),
     PAYMENT_WEBHOOK_SECRET: z.string().default(""),
+    PAYMENT_WEBHOOK_TOLERANCE_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(3600)
+      .default(300),
   })
   .superRefine((env, context) => {
+    if (env.NODE_ENV === "production" && env.JWT_SECRET.startsWith("local-")) {
+      context.addIssue({
+        code: "custom",
+        path: ["JWT_SECRET"],
+        message: "must be explicitly configured in production",
+      });
+    }
+    if (env.NODE_ENV === "production" && env.ENABLE_EVAL_ENDPOINTS) {
+      context.addIssue({
+        code: "custom",
+        path: ["ENABLE_EVAL_ENDPOINTS"],
+        message: "must be disabled in production",
+      });
+    }
     if (
       env.NODE_ENV === "production" &&
       env.PAYMENT_WEBHOOK_SECRET.length === 0

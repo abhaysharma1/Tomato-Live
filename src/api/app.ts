@@ -7,6 +7,9 @@ import type { Logger } from "pino";
 import type { Environment } from "../config/env.js";
 import { createErrorHandler, notFoundHandler } from "../shared/http/errors.js";
 import { openApiDocument } from "./openapi.js";
+import { authRoutes } from "../features/auth/routes.js";
+import { orderRoutes } from "../features/orders/routes.js";
+import { paymentRoutes } from "../features/payments/routes.js";
 
 interface RequestWithRawBody extends Request {
   rawBody?: Buffer;
@@ -85,6 +88,9 @@ export function createApp({
   app.get("/docs/openapi.json", (_request, response) =>
     response.json(openApiDocument),
   );
+  app.use("/api", authRoutes(pool, env));
+  app.use("/api/orders", orderRoutes(pool, env));
+  app.use("/api/payments", paymentRoutes(pool, env));
   app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

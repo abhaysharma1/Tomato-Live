@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import pino from "pino";
+import jwt from "jsonwebtoken";
 import type { Pool } from "pg";
 import type { Redis } from "ioredis";
 import { loadEnvironment } from "../../src/config/env.js";
 import { createApp } from "../../src/api/app.js";
+import { issueToken } from "../../src/features/auth/tokens.js";
 
 function appWith(
   poolQuery = vi.fn().mockResolvedValue({ rows: [{ "?column?": 1 }] }),
@@ -64,6 +66,57 @@ describe("API foundation", () => {
     expect(response.body.openapi).toBe("3.1.0");
   });
 
+  it("rejects the evaluator hook when disabled", async () => {
+    const { app } = appWith();
+    await request(app)
+      .post("/api/eval/actors")
+      .send({
+        riders: 1,
+        restaurants: 1,
+        customers: 1,
+        near: { lat: 0, lng: 0 },
+        rider_capacity: 2,
+      })
+      .expect(404);
+  });
+
+  it("verifies bearer tokens and rejects invalid tokens", async () => {
+    const { app } = appWith();
+    const env = loadEnvironment({ NODE_ENV: "test" });
+    const token = issueToken(
+      { id: "fc07eaeb-4da0-49db-8e0f-6a5def5236bb", role: "CUSTOMER" },
+      env,
+    );
+    await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200, {
+        id: "fc07eaeb-4da0-49db-8e0f-6a5def5236bb",
+        role: "CUSTOMER",
+      });
+    await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", "Bearer invalid")
+      .expect(401);
+    await request(app)
+      .get("/api/auth/me")
+      .set(
+        "Authorization",
+        `Bearer ${jwt.sign(
+          {
+            role: "CUSTOMER",
+            sub: "fc07eaeb-4da0-49db-8e0f-6a5def5236bb",
+            iss: env.JWT_ISSUER,
+            aud: env.JWT_AUDIENCE,
+            exp: Math.floor(Date.now() / 1000) - 1,
+          },
+          env.JWT_SECRET,
+          { algorithm: "HS256" },
+        )}`,
+      )
+      .expect(401);
+  });
+
   it("rejects malformed JSON through the common error envelope", async () => {
     const { app } = appWith();
     const response = await request(app)
@@ -87,5 +140,16 @@ describe("environment validation", () => {
     expect(() => loadEnvironment({ NODE_ENV: "production" })).toThrow(
       /PAYMENT_WEBHOOK_SECRET/,
     );
+  });
+
+  it("rejects evaluator hooks in production", () => {
+    expect(() =>
+      loadEnvironment({
+        NODE_ENV: "production",
+        PAYMENT_WEBHOOK_SECRET: "configured",
+        ENABLE_EVAL_ENDPOINTS: "true",
+        JWT_SECRET: "production-secret-that-is-long-enough",
+      }),
+    ).toThrow(/ENABLE_EVAL_ENDPOINTS/);
   });
 });

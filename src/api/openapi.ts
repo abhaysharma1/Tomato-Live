@@ -4,7 +4,7 @@ export const openApiDocument = {
     title: "Tomato Live API",
     version: "0.1.0",
     description:
-      "API foundation. Business endpoints are introduced in later implementation phases; see docs/API_CONTRACT.md for proposed contracts.",
+      "Authentication and evaluator actor provisioning are implemented. Business endpoints remain subject to later implementation phases.",
   },
   servers: [{ url: "/" }],
   paths: {
@@ -22,6 +22,238 @@ export const openApiDocument = {
           "503": { description: "One or more dependencies are unavailable" },
         },
       },
+    },
+    "/api/auth/register": {
+      post: {
+        summary: "Register a customer account",
+        description:
+          "Public registration always creates a CUSTOMER; it cannot grant privileged roles.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["email", "password", "display_name"],
+                properties: {
+                  email: { type: "string", format: "email" },
+                  password: { type: "string", minLength: 8, maxLength: 72 },
+                  display_name: {
+                    type: "string",
+                    minLength: 1,
+                    maxLength: 200,
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "Customer account and bearer token created" },
+          "400": { description: "Invalid request" },
+          "409": { description: "Email is already registered" },
+        },
+      },
+    },
+    "/api/auth/login": {
+      post: {
+        summary: "Log in",
+        responses: {
+          "200": { description: "Authenticated actor and bearer token" },
+          "401": { description: "Invalid credentials" },
+        },
+      },
+    },
+    "/api/auth/me": {
+      get: {
+        summary: "Verify the current bearer token",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": { description: "Authenticated actor identity and role" },
+          "401": { description: "Missing, invalid, or expired token" },
+        },
+      },
+    },
+    "/api/eval/actors": {
+      post: {
+        summary: "Create evaluation actors",
+        description: "Only registered when ENABLE_EVAL_ENDPOINTS=true.",
+        responses: {
+          "201": {
+            description:
+              "Actors provisioned using the required evaluator response shape",
+          },
+          "400": { description: "Invalid actor counts or coordinates" },
+          "404": { description: "Evaluator endpoint disabled" },
+        },
+      },
+    },
+    "/api/orders": {
+      post: {
+        summary: "Create an idempotent customer order",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "Idempotency-Key",
+            in: "header",
+            required: true,
+            schema: { type: "string", minLength: 1, maxLength: 200 },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["restaurant_id", "delivery_location", "total_minor"],
+                properties: {
+                  restaurant_id: { type: "string", format: "uuid" },
+                  delivery_location: {
+                    type: "object",
+                    required: ["lat", "lng"],
+                    properties: {
+                      lat: { type: "number", minimum: -90, maximum: 90 },
+                      lng: { type: "number", minimum: -180, maximum: 180 },
+                    },
+                  },
+                  total_minor: { type: "integer", minimum: 0 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description:
+              "Order created or original idempotent response replayed",
+          },
+          "400": { description: "Invalid input or missing Idempotency-Key" },
+          "401": { description: "Customer authentication required" },
+          "404": { description: "Restaurant not found" },
+          "409": {
+            description: "Idempotency-Key reused with a different request",
+          },
+        },
+      },
+    },
+    "/api/orders/{orderId}": {
+      get: {
+        summary: "Get an order owned by the caller or a participant",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "orderId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": { description: "Order, including id, status, and total" },
+          "403": { description: "Caller is not an authorized participant" },
+          "404": { description: "Order not found" },
+        },
+      },
+    },
+    "/api/orders/{orderId}/status": {
+      post: {
+        summary: "Advance or cancel an order through its authorized actor",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "orderId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["status"],
+                properties: {
+                  status: {
+                    type: "string",
+                    enum: [
+                      "ACCEPTED",
+                      "READY",
+                      "PICKED_UP",
+                      "DELIVERED",
+                      "CANCELLED",
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Updated order state" },
+          "403": { description: "Caller is not an authorized participant" },
+          "404": { description: "Order not found" },
+          "409": { description: "Illegal transition or payment required" },
+        },
+      },
+    },
+    "/api/payments/webhook": {
+      post: {
+        summary: "Process a signed mock-provider payment webhook",
+        parameters: [
+          {
+            name: "X-Signature",
+            in: "header",
+            required: true,
+            schema: { type: "string" },
+            description:
+              "t=<unix-seconds>,v1=<hex HMAC-SHA256(secret, '<t>.<raw body>')>",
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["id", "type", "data"],
+                properties: {
+                  id: { type: "string", minLength: 1, maxLength: 200 },
+                  type: { const: "payment.succeeded" },
+                  data: {
+                    type: "object",
+                    required: ["order_id", "amount"],
+                    properties: {
+                      order_id: { type: "string", format: "uuid" },
+                      amount: { type: "integer", minimum: 0 },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Payment event processed" },
+          "400": {
+            description: "Invalid webhook body or raw body unavailable",
+          },
+          "401": { description: "Invalid, stale, or forged signature" },
+          "404": { description: "Order not found" },
+          "409": {
+            description:
+              "Duplicate event, amount mismatch, or payment state conflict",
+          },
+          "503": { description: "Webhook secret is not configured" },
+        },
+      },
+    },
+  },
+  components: {
+    securitySchemes: {
+      bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
     },
   },
 } as const;
