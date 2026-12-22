@@ -14,6 +14,8 @@ export interface OrderRow extends QueryResultRow {
   updated_at: Date | string;
   restaurant_user_id: string;
   rider_user_id: string | null;
+  delivery_latitude: number;
+  delivery_longitude: number;
 }
 
 export interface LockedOrderOffer extends QueryResultRow {
@@ -107,7 +109,8 @@ export async function findOrder(
   const result = await pool.query<OrderRow>(
     `SELECT o.id, o.customer_id, o.restaurant_id, o.rider_id, o.status,
             o.payment_status, o.dispatch_status, o.total_minor::text,
-            o.created_at, o.updated_at, restaurant.user_id AS restaurant_user_id,
+            o.created_at, o.updated_at, o.delivery_latitude, o.delivery_longitude,
+            restaurant.user_id AS restaurant_user_id,
             rider.user_id AS rider_user_id
        FROM orders o
        JOIN restaurants restaurant ON restaurant.id = o.restaurant_id
@@ -125,7 +128,8 @@ export async function findOrderForUpdate(
   const result = await client.query<OrderRow>(
     `SELECT o.id, o.customer_id, o.restaurant_id, o.rider_id, o.status,
             o.payment_status, o.dispatch_status, o.total_minor::text,
-            o.created_at, o.updated_at, restaurant.user_id AS restaurant_user_id,
+            o.created_at, o.updated_at, o.delivery_latitude, o.delivery_longitude,
+            restaurant.user_id AS restaurant_user_id,
             rider.user_id AS rider_user_id
        FROM orders o
        JOIN restaurants restaurant ON restaurant.id = o.restaurant_id

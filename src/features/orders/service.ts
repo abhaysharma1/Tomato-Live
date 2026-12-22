@@ -288,7 +288,11 @@ export class OrdersService {
           [
             randomUUID(),
             orderId,
-            JSON.stringify({ order_id: orderId, status: nextStatus }),
+            JSON.stringify({
+              order_id: orderId,
+              rider_id: row.rider_id,
+              status: nextStatus,
+            }),
           ],
         );
         const refreshed = await findOrderForUpdate(client, orderId);

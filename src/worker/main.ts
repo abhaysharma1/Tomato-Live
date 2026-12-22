@@ -33,7 +33,12 @@ async function main(): Promise<void> {
   }
 
   const queues = createQueues(clients.queueRedis, logger);
-  const publisher = new OutboxPublisher(clients.pool, queues, logger);
+  const publisher = new OutboxPublisher(
+    clients.pool,
+    queues,
+    logger,
+    clients.locationRedis,
+  );
   const dispatchService = new DispatchService(
     clients.pool,
     clients.locationRedis,

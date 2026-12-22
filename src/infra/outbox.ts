@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { Logger } from "pino";
+import type { Redis } from "ioredis";
 import type { QueueSet } from "./queues.js";
 
 interface OutboxEvent {
@@ -19,6 +20,7 @@ export class OutboxPublisher {
     private readonly pool: Pool,
     private readonly queues: QueueSet,
     private readonly logger: Logger,
+    private readonly trackingRedis?: Redis,
   ) {}
 
   async publishBatch(): Promise<number> {
@@ -157,6 +159,43 @@ export class OutboxPublisher {
       event.event_type === "ORDER_ASSIGNED" ||
       event.event_type === "ORDER_STATUS_CHANGED"
     ) {
+      if (this.trackingRedis) {
+        const riderId = event.payload["rider_id"];
+        const status = event.payload["status"];
+        if (typeof riderId === "string") {
+          if (event.event_type === "ORDER_ASSIGNED") {
+            await this.trackingRedis.sadd(
+              `tracking:rider-orders:${riderId}`,
+              event.aggregate_id,
+            );
+            await this.trackingRedis.expire(
+              `tracking:rider-orders:${riderId}`,
+              86_400,
+            );
+          } else if (status === "DELIVERED" || status === "CANCELLED") {
+            await this.trackingRedis.srem(
+              `tracking:rider-orders:${riderId}`,
+              event.aggregate_id,
+            );
+          }
+        }
+      }
+      if (this.trackingRedis) {
+        await this.trackingRedis.publish(
+          `tracking:order:${event.aggregate_id}`,
+          JSON.stringify({
+            event:
+              event.event_type === "ORDER_ASSIGNED"
+                ? "tracking.snapshot"
+                : "order.status",
+            data: {
+              order_id: event.aggregate_id,
+              timestamp: new Date().toISOString(),
+              ...(event.payload as Record<string, unknown>),
+            },
+          }),
+        );
+      }
       await this.queues.maintenance.add(
         "tracking-notification",
         {

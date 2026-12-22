@@ -49,8 +49,8 @@ async function main(): Promise<void> {
       "api shutdown requested",
     );
     server.close((serverError) => {
-      void clients
-        .close()
+      const hub = app.locals["trackingHub"] as { close: () => Promise<void> };
+      void Promise.all([clients.close(), hub.close()])
         .then(() => {
           if (serverError) throw serverError;
           logger.info(

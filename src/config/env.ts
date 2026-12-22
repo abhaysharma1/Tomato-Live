@@ -40,6 +40,13 @@ const envSchema = z
       .min(0)
       .max(86_400)
       .default(60),
+    ETA_ROAD_MULTIPLIER: z.coerce.number().finite().min(1).max(3).default(1.3),
+    ETA_AVERAGE_SPEED_KPH: z.coerce
+      .number()
+      .finite()
+      .min(5)
+      .max(80)
+      .default(25),
   })
   .superRefine((env, context) => {
     if (env.NODE_ENV === "production" && env.JWT_SECRET.startsWith("local-")) {

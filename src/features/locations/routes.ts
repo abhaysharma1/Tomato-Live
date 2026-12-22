@@ -50,6 +50,29 @@ export function locationRoutes(redis: Redis, env: Environment): Router {
       };
       const startedAt = performance.now();
       const receivedAt = await updateRiderLocation(redis, riderId, location);
+      try {
+        const orderIds = await redis.smembers(
+          `tracking:rider-orders:${riderId}`,
+        );
+        const event = JSON.stringify({
+          event: "rider.location",
+          data: {
+            rider_id: riderId,
+            timestamp: new Date(receivedAt).toISOString(),
+            location: { lat: location.lat, lng: location.lng },
+          },
+        });
+        await Promise.all(
+          orderIds.map((orderId) =>
+            redis.publish(`tracking:order:${orderId}`, event),
+          ),
+        );
+      } catch {
+        request.log.warn(
+          { rider_id: riderId, outcome: "tracking_fanout_failed" },
+          "rider location fanout failed",
+        );
+      }
       if (receivedAt % 60_000 < 5_000) {
         request.log.debug(
           {

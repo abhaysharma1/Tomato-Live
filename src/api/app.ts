@@ -12,6 +12,8 @@ import { orderRoutes } from "../features/orders/routes.js";
 import { paymentRoutes } from "../features/payments/routes.js";
 import { locationRoutes } from "../features/locations/routes.js";
 import { dispatchRoutes } from "../features/dispatch/routes.js";
+import { TrackingHub } from "../features/tracking/hub.js";
+import { trackingRoutes } from "../features/tracking/routes.js";
 
 interface RequestWithRawBody extends Request {
   rawBody?: Buffer;
@@ -31,6 +33,8 @@ export function createApp({
   logger,
 }: AppDependencies): Express {
   const app = express();
+  const trackingHub = new TrackingHub(locationRedis);
+  app.locals["trackingHub"] = trackingHub;
   app.disable("x-powered-by");
   app.set("trust proxy", false);
   app.use(
@@ -92,6 +96,7 @@ export function createApp({
   );
   app.use("/api", authRoutes(pool, env));
   app.use("/api/orders", orderRoutes(pool, env));
+  app.use("/api/orders", trackingRoutes(pool, locationRedis, env, trackingHub));
   app.use("/api/payments", paymentRoutes(pool, env));
   app.use("/api/riders", locationRoutes(locationRedis, env));
   app.use("/api/riders", dispatchRoutes(pool, env, logger));

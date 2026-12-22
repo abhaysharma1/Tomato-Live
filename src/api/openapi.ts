@@ -4,7 +4,7 @@ export const openApiDocument = {
     title: "Tomato Live API",
     version: "0.1.0",
     description:
-      "Order, payment, location, and dispatch endpoints are implemented. Dispatch processing remains asynchronous.",
+      "Order, payment, location, dispatch, and SSE tracking endpoints are implemented. Dispatch processing remains asynchronous.",
   },
   servers: [{ url: "/" }],
   paths: {
@@ -196,6 +196,28 @@ export const openApiDocument = {
           "403": { description: "Caller is not an authorized participant" },
           "404": { description: "Order not found" },
           "409": { description: "Illegal transition or payment required" },
+        },
+      },
+    },
+    "/api/orders/{orderId}/track": {
+      get: {
+        summary: "Stream an authorized order's live tracking state",
+        description:
+          "SSE stream. Proposed events are tracking.snapshot, order.status, and rider.location. Snapshots reconcile every 30 seconds; heartbeats are sent every 15 seconds.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "orderId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": { description: "text/event-stream tracking events" },
+          "401": { description: "Missing or invalid bearer token" },
+          "403": { description: "Caller is not an authorized participant" },
+          "404": { description: "Order not found" },
         },
       },
     },

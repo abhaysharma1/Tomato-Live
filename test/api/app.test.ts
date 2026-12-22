@@ -17,7 +17,16 @@ function appWith(
   redisPing: typeof redisPing;
 } {
   const pool = { query: poolQuery } as unknown as Pool;
-  const locationRedis = { ping: redisPing } as unknown as Redis;
+  const subscriber = {
+    on: vi.fn(),
+    subscribe: vi.fn().mockResolvedValue(1),
+    unsubscribe: vi.fn().mockResolvedValue(1),
+    quit: vi.fn().mockResolvedValue("OK"),
+  };
+  const locationRedis = {
+    ping: redisPing,
+    duplicate: vi.fn(() => subscriber),
+  } as unknown as Redis;
   const app = createApp({
     env: loadEnvironment({ NODE_ENV: "test" }),
     pool,
