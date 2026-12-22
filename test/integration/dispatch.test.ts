@@ -309,6 +309,54 @@ describe.skipIf(!testDatabaseUrl || !testRedisUrl)("dispatch engine", () => {
     expect(pending.rows[0]?.count).toBe(2);
   }, 30_000);
 
+  it("keeps capacity at two when 100 orders compete concurrently", async () => {
+    const rider = await createRider(2);
+    await locate(rider.riderId, -122.4);
+    const orderIds = await Promise.all(
+      Array.from({ length: 100 }, () => createOrder()),
+    );
+
+    const results = await Promise.all(
+      orderIds.map((orderId) =>
+        service().dispatch({
+          order_id: orderId,
+          event_id: randomUUID(),
+          reason: "ORDER_READY",
+          attempt: 0,
+        }),
+      ),
+    );
+    trackedJobIds.push(...orderIds.map((id) => `dispatch-retry-${id}-1`));
+
+    expect(
+      results.filter((result) => result.outcome === "offer_created"),
+    ).toHaveLength(2);
+
+    const state = await pool.query(
+      `SELECT r.capacity, r.reserved_slots, r.active_orders,
+              (SELECT count(*)::int FROM dispatch_offers d
+                WHERE d.rider_id = r.id AND d.status = 'PENDING') AS pending
+         FROM riders r
+        WHERE r.id = $1`,
+      [rider.riderId],
+    );
+    expect(state.rows[0]).toEqual({
+      capacity: 2,
+      reserved_slots: 2,
+      active_orders: 0,
+      pending: 2,
+    });
+
+    const orderState = await pool.query(
+      `SELECT count(*) FILTER (WHERE dispatch_status = 'OFFERED')::int AS offered,
+              count(*) FILTER (WHERE dispatch_status = 'WAITING')::int AS waiting
+         FROM orders
+        WHERE id = ANY($1::uuid[])`,
+      [orderIds],
+    );
+    expect(orderState.rows[0]).toEqual({ offered: 2, waiting: 98 });
+  }, 60_000);
+
   it("leaves orders retryable and schedules a delayed job when no rider is fresh", async () => {
     const orderId = await createOrder();
     const result = await service().dispatch({
