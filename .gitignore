@@ -7,3 +7,6 @@ coverage/
 
 
 docs/
+tests/reports/
+tests/.env
+tests/fixtures/private/

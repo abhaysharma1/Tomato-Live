@@ -20,11 +20,15 @@
     "start:api": "node dist/api/server.js",
     "start:worker": "node dist/worker/main.js",
     "lint": "eslint .",
-    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"*.{json,js,yaml,yml}\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"tests/**/*.ts\" \"tests/**/*.js\" \"*.{json,js,yaml,yml}\"",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:safety": "vitest run tests/config.test.ts tests/verification/database-checks.test.ts tests/reporting/generate-report.test.ts",
+    "test:e2e": "vitest run tests/e2e",
+    "test:full": "tsx tests/run.ts",
+    "test:report": "tsx tests/run.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

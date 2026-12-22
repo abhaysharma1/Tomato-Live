@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Pool } from "pg";
-import type { Redis } from "ioredis";
+import { Redis } from "ioredis";
+import { randomUUID } from "node:crypto";
 import { getTrackingSnapshot } from "../../src/features/tracking/service.js";
 import { TrackingHub } from "../../src/features/tracking/hub.js";
 
@@ -101,14 +102,23 @@ describe("tracking snapshots", () => {
       string,
       (channel: string, message: string) => void
     >();
+    let status: "wait" | "ready" = "wait";
+    const connect = vi.fn(async () => {
+      status = "ready";
+    });
+    const subscribe = vi.fn().mockResolvedValue(1);
     const redis = {
       duplicate: (): Redis =>
         ({
+          get status() {
+            return status;
+          },
           on: (
             _event: string,
             callback: (channel: string, message: string) => void,
           ) => callbacks.set("message", callback),
-          subscribe: vi.fn().mockResolvedValue(1),
+          connect,
+          subscribe,
           unsubscribe: vi.fn().mockResolvedValue(1),
           quit: vi.fn().mockResolvedValue("OK"),
         }) as unknown as Redis,
@@ -116,10 +126,38 @@ describe("tracking snapshots", () => {
     const hub = new TrackingHub(redis);
     const listener = vi.fn();
     const unsubscribe = await hub.listen("tracking:test", listener);
+    expect(connect).toHaveBeenCalledOnce();
+    expect(subscribe).toHaveBeenCalledOnce();
     callbacks.get("message")?.("tracking:test", "event-data");
     expect(listener).toHaveBeenCalledWith("event-data");
     unsubscribe();
     expect(listener).toHaveBeenCalledTimes(1);
     await hub.close();
   });
+
+  it.skipIf(!process.env["TEST_REDIS_URL"])(
+    "connects its lazy subscriber before listening on real Redis",
+    async () => {
+      const redis = new Redis(process.env["TEST_REDIS_URL"]!, {
+        lazyConnect: true,
+        enableOfflineQueue: false,
+      });
+      const hub = new TrackingHub(redis);
+      const channel = `tracking:test:${randomUUID()}`;
+      const listener = vi.fn();
+      try {
+        await redis.connect();
+        const unsubscribe = await hub.listen(channel, listener);
+        await redis.publish(channel, "tracking-event");
+        await vi.waitFor(
+          () => expect(listener).toHaveBeenCalledWith("tracking-event"),
+          { timeout: 1_000 },
+        );
+        unsubscribe();
+      } finally {
+        await hub.close();
+        if (redis.status !== "end") await redis.quit();
+      }
+    },
+  );
 });

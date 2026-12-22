@@ -32,6 +32,23 @@ export function trackingRoutes(
       env.ETA_AVERAGE_SPEED_KPH,
     );
     const channel = trackingChannel(orderId);
+    let pushEvent: ((event: string, data: unknown) => void) | null = null;
+    let bufferedMessages: string[] = [];
+    const unsubscribe = await hub.listen(channel, (message) => {
+      if (!pushEvent) {
+        bufferedMessages.push(message);
+        if (bufferedMessages.length > 32)
+          bufferedMessages = bufferedMessages.slice(-32);
+        return;
+      }
+      try {
+        const event = JSON.parse(message) as { event: string; data: unknown };
+        pushEvent(event.event, event.data);
+      } catch {
+        // Ignore malformed, non-authoritative Redis messages.
+      }
+    });
+
     response.status(200);
     response.set({
       "Content-Type": "text/event-stream; charset=utf-8",
@@ -54,6 +71,16 @@ export function trackingRoutes(
       }
       writing = !response.write(frame); // buffer status indication. False: Buffer has space write Directly. True: Buffer doesn't have space write into pending
     };
+    pushEvent = write;
+    for (const message of bufferedMessages) {
+      try {
+        const event = JSON.parse(message) as { event: string; data: unknown };
+        write(event.event, event.data);
+      } catch {
+        // Ignore malformed, non-authoritative Redis messages.
+      }
+    }
+    bufferedMessages = [];
 
     response.on("drain", () => {
       writing = false;
@@ -63,14 +90,6 @@ export function trackingRoutes(
       }
     });
 
-    const unsubscribe = await hub.listen(channel, (message) => {
-      try {
-        const event = JSON.parse(message) as { event: string; data: unknown };
-        write(event.event, event.data);
-      } catch {
-        // Ignore malformed, non-authoritative Redis messages.
-      }
-    });
     const snapshot = async (): Promise<void> => {
       const data = await getTrackingSnapshot(
         pool,
