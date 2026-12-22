@@ -47,9 +47,9 @@ const envSchema = z
       .min(5)
       .max(80)
       .default(25),
-    LLM_PROVIDER: z.enum(["gemini"]).default("gemini"),
-    GEMINI_API_KEY: z.string().default(""),
-    GEMINI_MODEL: z.string().min(1).default("gemini-3.8-flash"),
+    LLM_PROVIDER: z.enum(["nvidia-nim"]).default("nvidia-nim"),
+    NVIDIA_API_KEY: z.string().default(""),
+    NVIDIA_NIM_MODEL: z.string().min(1).default("qwen/qwen4-35b-a3b"),
     SUPPORT_RESTAURANT_DELAY_SECONDS: z.coerce
       .number()
       .int()

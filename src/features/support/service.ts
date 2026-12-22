@@ -6,7 +6,7 @@ import { AppError } from "../../shared/http/errors.js";
 import { getTrackingSnapshot } from "../tracking/service.js";
 import { canViewOrder, findOrder } from "../orders/repository.js";
 import type { OrderActor } from "../orders/types.js";
-import { GeminiSupportProvider } from "./gemini-provider.js";
+import { NIMSupportProvider } from "./nim-provider.js";
 import {
   findAuthorizedDispatchDetails,
   findAuthorizedSupportOrder,
@@ -36,8 +36,8 @@ export class SupportService {
   ) {
     this.provider =
       provider ??
-      (env.GEMINI_API_KEY
-        ? new GeminiSupportProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL)
+      (env.NVIDIA_API_KEY
+        ? new NIMSupportProvider(env.NVIDIA_API_KEY, env.NVIDIA_NIM_MODEL)
         : undefined);
     this.executor = {
       execute: (name, args, actor, orderId): Promise<unknown> =>
@@ -345,5 +345,5 @@ function errorCode(error: unknown): string {
   ) {
     return `HTTP_${error.status}`;
   }
-  return "GEMINI_PROVIDER_ERROR";
+  return "NIM_PROVIDER_ERROR";
 }

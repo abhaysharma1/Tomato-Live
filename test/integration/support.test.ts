@@ -62,7 +62,7 @@ function poolFor(actorAllowed = true): Pool {
 const env = loadEnvironment({
   NODE_ENV: "test",
   JWT_SECRET: "test-secret-that-is-long-enough-for-support",
-  GEMINI_API_KEY: "",
+  NVIDIA_API_KEY: "",
 });
 
 describe("order support", () => {
