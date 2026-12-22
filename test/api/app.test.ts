@@ -136,6 +136,27 @@ describe("API foundation", () => {
     expect(response.body.error.code).toBe("INVALID_JSON");
     expect(response.body.error.request_id).toBeTruthy();
   });
+
+  it("requires authentication and validates support questions", async () => {
+    const { app } = appWith();
+    await request(app)
+      .post("/api/support/ask")
+      .send({
+        order_id: "f6034c13-52d6-492b-a4aa-18a1c841164a",
+        question: "Where is my order?",
+      })
+      .expect(401);
+    const env = loadEnvironment({ NODE_ENV: "test" });
+    const token = issueToken(
+      { id: "fc07eaeb-4da0-49db-8e0f-6a5def5236bb", role: "CUSTOMER" },
+      env,
+    );
+    await request(app)
+      .post("/api/support/ask")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ order_id: "f6034c13-4da0-49db-8e0f-6a5def5236bb", question: "" })
+      .expect(400);
+  });
 });
 
 describe("environment validation", () => {

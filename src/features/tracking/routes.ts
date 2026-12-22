@@ -52,7 +52,7 @@ export function trackingRoutes(
         if (pending.length > 32) pending = pending.slice(-32);
         return;
       }
-      writing = !response.write(frame);
+      writing = !response.write(frame); // buffer status indication. False: Buffer has space write Directly. True: Buffer doesn't have space write into pending
     };
 
     response.on("drain", () => {
@@ -62,7 +62,7 @@ export function trackingRoutes(
         writing = !response.write(item ?? "");
       }
     });
-    
+
     const unsubscribe = await hub.listen(channel, (message) => {
       try {
         const event = JSON.parse(message) as { event: string; data: unknown };

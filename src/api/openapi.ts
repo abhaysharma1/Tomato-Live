@@ -4,7 +4,7 @@ export const openApiDocument = {
     title: "Tomato Live API",
     version: "0.1.0",
     description:
-      "Order, payment, location, dispatch, and SSE tracking endpoints are implemented. Dispatch processing remains asynchronous.",
+      "Order, payment, location, dispatch, SSE tracking, and order support endpoints are implemented. Dispatch processing remains asynchronous.",
   },
   servers: [{ url: "/" }],
   paths: {
@@ -217,6 +217,39 @@ export const openApiDocument = {
           "200": { description: "text/event-stream tracking events" },
           "401": { description: "Missing or invalid bearer token" },
           "403": { description: "Caller is not an authorized participant" },
+          "404": { description: "Order not found" },
+        },
+      },
+    },
+    "/api/support/ask": {
+      post: {
+        summary: "Answer an order support question from authorized order facts",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["order_id", "question"],
+                properties: {
+                  order_id: { type: "string", format: "uuid" },
+                  question: { type: "string", minLength: 1, maxLength: 1000 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description:
+              "Factual answer with order_id, status, delay_reason, and eta_seconds",
+          },
+          "400": { description: "Invalid support request" },
+          "401": { description: "Missing or invalid bearer token" },
+          "403": {
+            description: "Caller is not an authorized order participant",
+          },
           "404": { description: "Order not found" },
         },
       },

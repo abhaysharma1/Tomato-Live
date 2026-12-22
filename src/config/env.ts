@@ -47,6 +47,33 @@ const envSchema = z
       .min(5)
       .max(80)
       .default(25),
+    LLM_PROVIDER: z.enum(["gemini"]).default("gemini"),
+    GEMINI_API_KEY: z.string().default(""),
+    GEMINI_MODEL: z.string().min(1).default("gemini-3.8-flash"),
+    SUPPORT_RESTAURANT_DELAY_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .max(86_400)
+      .default(900),
+    SUPPORT_NO_RIDER_DELAY_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(30)
+      .max(86_400)
+      .default(120),
+    SUPPORT_DELIVERY_DELAY_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(300)
+      .max(86_400)
+      .default(1800),
+    SUPPORT_RIDER_RESPONSE_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(30)
+      .max(3600)
+      .default(120),
   })
   .superRefine((env, context) => {
     if (env.NODE_ENV === "production" && env.JWT_SECRET.startsWith("local-")) {

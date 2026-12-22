@@ -14,6 +14,7 @@ import { locationRoutes } from "../features/locations/routes.js";
 import { dispatchRoutes } from "../features/dispatch/routes.js";
 import { TrackingHub } from "../features/tracking/hub.js";
 import { trackingRoutes } from "../features/tracking/routes.js";
+import { supportRoutes } from "../features/support/routes.js";
 
 interface RequestWithRawBody extends Request {
   rawBody?: Buffer;
@@ -97,6 +98,7 @@ export function createApp({
   app.use("/api", authRoutes(pool, env));
   app.use("/api/orders", orderRoutes(pool, env));
   app.use("/api/orders", trackingRoutes(pool, locationRedis, env, trackingHub));
+  app.use("/api/support", supportRoutes(pool, locationRedis, env, logger));
   app.use("/api/payments", paymentRoutes(pool, env));
   app.use("/api/riders", locationRoutes(locationRedis, env));
   app.use("/api/riders", dispatchRoutes(pool, env, logger));
