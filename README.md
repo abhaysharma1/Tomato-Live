@@ -11,7 +11,7 @@ PostgreSQL owns durable business state (orders, payments, offers, capacity count
 
 Phases 01–11 are implemented: foundation, schema/migrations, auth and evaluator actors, orders/idempotency, payments, rider locations, BullMQ outbox, dispatch engine, offer accept/expire/cancel/release, SSE tracking with ETA, and AI support.
 
-Phase 12 (integration and concurrency suite) added a 100-order capacity-contention test; runtime verification against PostgreSQL/Redis depends on local test services being available. The simulator/load tests (Phase 13), bonus features (Phase 14), and deployment (Phase 15) are not implemented. No deployment exists and evaluator compatibility has **not** been verified: payload details not stated in the brief are proposals recorded in `docs/API_CONTRACT.md`.
+Phases 01–13 are implemented. Phase 13 adds an HTTP simulator and k6 location/offer-polling load scenarios; results must be measured in a running evaluation-enabled API/worker environment. Bonus features (Phase 14) and deployment (Phase 15) are not implemented. No deployment exists and evaluator compatibility has **not** been verified: payload details not stated in the brief are proposals recorded in `docs/API_CONTRACT.md`.
 
 ## Tech stack
 
@@ -133,6 +133,9 @@ See `.env.example` for all values. Validation is performed in `src/config/env.ts
 | `corepack pnpm format:check` / `format`    | Prettier check / write                            |
 | `corepack pnpm typecheck`                  | Type-check app and tests                          |
 | `corepack pnpm test` / `test:watch`        | Vitest run / watch                                |
+| `corepack pnpm simulate`                   | Run the HTTP end-to-end simulator                 |
+| `corepack pnpm load:location`              | Run k6 rider-location ingestion test              |
+| `corepack pnpm load:dispatch`              | Run k6 rider offers polling test                  |
 
 ## API overview
 
@@ -325,9 +328,42 @@ corepack pnpm exec vitest run --maxWorkers=1
 
 Coverage includes 100 concurrent identical order creates, idempotency conflicts, payment signature/forgery/replay/amount handling, Redis ping/cleanup races, 20 concurrent same-order dispatch jobs, 100 orders racing for one capacity-2 rider, 50 duplicate accepts, accept/expiry/cancel races, duplicate delivery, outbox recovery, two-replica SSE delivery and reconnect, and support ownership/grounding with deterministic fallbacks. The current versioned migrations are `src/db/migrations/0001_initial_schema.sql` and `0002_dispatch_attempts.sql`.
 
+## Simulator and load tests
+
+Start the API and worker with `ENABLE_EVAL_ENDPOINTS=true`, and set
+`PAYMENT_WEBHOOK_SECRET` to the same value in the simulator environment. The
+simulator provisions riders/customers/restaurants only through
+`POST /api/eval/actors`, then uses the actual location, order, signed payment,
+status, offers, accept, and delivery HTTP APIs. Default scenario: 100 riders,
+200 orders, capacity 2, 5-second rider pings. It logs summary throughput,
+request latency percentiles, and a PostgreSQL assignment/capacity/remaining-READY
+audit. No performance target is asserted without a completed run.
+
+```powershell
+$env:ENABLE_EVAL_ENDPOINTS = "true"
+$env:PAYMENT_WEBHOOK_SECRET = "local-simulator-secret"
+$env:SIM_BASE_URL = "http://localhost:3000"
+corepack pnpm simulate
+```
+
+Options: `SIM_ORDERS`, `SIM_RIDERS` (evaluator hook supports at most 100),
+`SIM_CAPACITY`, `SIM_ORDER_CONCURRENCY`, `SIM_ACCEPT_PERCENT`, `SIM_PING_MS`, `SIM_TRAVEL_MS`,
+`SIM_OFFLINE_PERCENT`, `SIM_NO_RESPONSE_PERCENT`, `SIM_LAT`, `SIM_LNG`, and
+`SIM_DATABASE_URL`. A 300-order/120-second attempt can be configured with
+`SIM_ORDERS=300`; the simulator does not guarantee completion inside that
+window, which depends on the running dispatch service and scenario.
+
+k6 scripts are in `scripts/k6/`. They provision actors through the evaluator
+hook during setup, so `ENABLE_EVAL_ENDPOINTS=true` is required on the API.
+Override `BASE_URL`, `VUS`, and `DURATION`; defaults target 100 VUs and two
+minutes. The location scenario pings every five seconds; the dispatch scenario
+polls the exact offers endpoint.
+Install k6 separately; it is not a Node dependency. Both k6 scenarios emit
+standard request duration/throughput/error metrics plus custom latency metrics.
+
 ## Limitations / not yet implemented
 
-- Simulator script (200 orders / 100 riders) and k6 load tests are not implemented; no load-test measurements are claimed.
+- Simulator and k6 scripts are implemented. Local measurements are recorded in `docs/PHASE13_RESULTS.md`; they are not deployment or external evaluator results.
 - Bonus features (Redis rate limiting, surge-aware assignment, route-aware batching) are not implemented.
 - No Docker image for the app, Caddy configuration, or deployment pipeline exists; `docker-compose.yml` only provides local PostgreSQL and Redis.
 - Evaluator payload details left unspecified by the brief are proposals; see `docs/API_CONTRACT.md`.
