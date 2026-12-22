@@ -95,7 +95,7 @@ export async function findNearestFreshRiders(
   if (
     !Number.isInteger(limit) ||
     limit < 1 ||
-    limit > 1000 ||
+    limit > 5000 ||
     !Number.isFinite(input.radiusKm) ||
     input.radiusKm <= 0
   ) {
@@ -145,6 +145,16 @@ export async function findNearestFreshRiders(
     }
     candidateCount = Math.min(candidateCount * 2, 5000);
   }
+}
+
+export async function isRiderFresh(
+  redis: Redis,
+  riderId: string,
+): Promise<boolean> {
+  const now = await redis.time();
+  const nowMs = Number(now[0]) * 1000 + Math.floor(Number(now[1]) / 1000);
+  const score = await redis.zscore(riderLastSeenKey, riderId);
+  return score !== null && Number(score) > nowMs - riderOfflineAfterMs;
 }
 
 export async function cleanupOfflineRiders(

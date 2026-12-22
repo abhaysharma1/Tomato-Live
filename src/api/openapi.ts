@@ -4,7 +4,7 @@ export const openApiDocument = {
     title: "Tomato Live API",
     version: "0.1.0",
     description:
-      "Authentication and evaluator actor provisioning are implemented. Business endpoints remain subject to later implementation phases.",
+      "Order, payment, location, and dispatch endpoints are implemented. Dispatch processing remains asynchronous.",
   },
   servers: [{ url: "/" }],
   paths: {
@@ -289,6 +289,62 @@ export const openApiDocument = {
           "401": { description: "Missing, invalid, or expired rider token" },
           "403": { description: "Token does not own this rider resource" },
           "503": { description: "Location Redis is unavailable" },
+        },
+      },
+    },
+    "/api/riders/{riderId}/offers": {
+      get: {
+        summary: "List the authenticated rider's pending unexpired offers",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "riderId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "Exact evaluator response shape: {offers:[{offer_id,order_id}]}",
+          },
+          "400": { description: "Invalid rider ID" },
+          "401": { description: "Missing, invalid, or expired rider token" },
+          "403": { description: "Token does not own this rider resource" },
+        },
+      },
+    },
+    "/api/riders/{riderId}/offers/{offerId}/accept": {
+      post: {
+        summary: "Accept a pending, unexpired offer assigned to this rider",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          {
+            name: "riderId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "offerId",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "Offer accepted; returns offer_id, order_id, rider_id, and dispatch_status",
+          },
+          "400": { description: "Invalid rider or offer ID" },
+          "401": { description: "Missing, invalid, or expired rider token" },
+          "403": { description: "Token does not own this rider or offer" },
+          "404": { description: "Offer or rider not found" },
+          "409": {
+            description: "Offer expired, not pending, or order not assignable",
+          },
         },
       },
     },

@@ -41,14 +41,17 @@ describe.skipIf(!testDatabaseUrl)("PostgreSQL migrations", () => {
     ]);
     expect(
       concurrentResults.reduce((sum, result) => sum + result.applied.length, 0),
-    ).toBe(1);
+    ).toBe(2);
     expect(
       concurrentResults.reduce((sum, result) => sum + result.skipped.length, 0),
-    ).toBe(1);
+    ).toBe(2);
 
     const rerun = await runMigrations(migrationPool);
     expect(rerun.applied).toEqual([]);
-    expect(rerun.skipped).toEqual(["0001_initial_schema.sql"]);
+    expect(rerun.skipped).toEqual([
+      "0001_initial_schema.sql",
+      "0002_dispatch_attempts.sql",
+    ]);
 
     const tables = await migrationPool.query<{ table_name: string }>(
       "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()",
@@ -66,6 +69,7 @@ describe.skipIf(!testDatabaseUrl)("PostgreSQL migrations", () => {
         "payments",
         "payment_events",
         "dispatch_offers",
+        "dispatch_attempts",
         "outbox_events",
       ]),
     );

@@ -5,6 +5,11 @@ import {
   canViewOrder,
   findOrder,
   findOrderForUpdate,
+  lockOrderOffers,
+  lockRiders,
+  releaseActiveOrder,
+  releaseReservedSlot,
+  resolveOrderOffer,
   toOrderResponse,
 } from "./repository.js";
 import type {
@@ -192,6 +197,35 @@ export class OrdersService {
           return toOrderResponse(row);
         }
         this.assertTransition(row, actor, nextStatus);
+        if (nextStatus === "CANCELLED" || nextStatus === "DELIVERED") {
+          const offers = await lockOrderOffers(client, orderId);
+          await lockRiders(client, [
+            ...(row.rider_id ? [row.rider_id] : []),
+            ...offers.map((offer) => offer.rider_id),
+          ]);
+          if (nextStatus === "CANCELLED") {
+            for (const offer of offers) {
+              if (offer.status === "PENDING") {
+                await releaseReservedSlot(client, offer.rider_id);
+              } else {
+                await releaseActiveOrder(client, offer.rider_id);
+              }
+              await resolveOrderOffer(client, offer.id, "CANCELLED");
+            }
+            if (
+              row.rider_id &&
+              !offers.some(
+                (offer) =>
+                  offer.status === "ACCEPTED" &&
+                  offer.rider_id === row.rider_id,
+              )
+            ) {
+              await releaseActiveOrder(client, row.rider_id);
+            }
+          } else if (row.rider_id) {
+            await releaseActiveOrder(client, row.rider_id);
+          }
+        }
         if (nextStatus === "CANCELLED" && row.payment_status === "SUCCEEDED") {
           const payment = await client.query<{ id: string; status: string }>(
             `SELECT id, status FROM payments WHERE order_id = $1 FOR UPDATE`,
@@ -214,11 +248,12 @@ export class OrdersService {
                     THEN 'REFUND_PENDING'
                   ELSE payment_status
                 END,
-                dispatch_status = CASE
-                  WHEN $2 = 'READY' THEN 'WAITING'
-                  WHEN $2 = 'CANCELLED' THEN 'CANCELLED'
-                  ELSE dispatch_status
-                END,
+                 dispatch_status = CASE
+                   WHEN $2 = 'READY' THEN 'WAITING'
+                   WHEN $2 = 'CANCELLED' THEN 'CANCELLED'
+                   ELSE dispatch_status
+                 END,
+                 rider_id = CASE WHEN $2 = 'CANCELLED' THEN NULL ELSE rider_id END,
                 accepted_at = CASE WHEN $2 = 'ACCEPTED' THEN clock_timestamp() ELSE accepted_at END,
                 ready_at = CASE WHEN $2 = 'READY' THEN clock_timestamp() ELSE ready_at END,
                 picked_up_at = CASE WHEN $2 = 'PICKED_UP' THEN clock_timestamp() ELSE picked_up_at END,
@@ -246,6 +281,16 @@ export class OrdersService {
             [randomUUID(), orderId, JSON.stringify({ order_id: orderId })],
           );
         }
+        await client.query(
+          `INSERT INTO outbox_events
+             (id, aggregate_type, aggregate_id, event_type, payload)
+           VALUES ($1, 'ORDER', $2, 'ORDER_STATUS_CHANGED', $3::jsonb)`,
+          [
+            randomUUID(),
+            orderId,
+            JSON.stringify({ order_id: orderId, status: nextStatus }),
+          ],
+        );
         const refreshed = await findOrderForUpdate(client, orderId);
         if (!refreshed) throw new Error("Updated order could not be reloaded");
         await client.query("COMMIT");

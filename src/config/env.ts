@@ -34,6 +34,12 @@ const envSchema = z
       .min(1)
       .max(3600)
       .default(300),
+    DISPATCH_RIDER_COOLDOWN_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(86_400)
+      .default(60),
   })
   .superRefine((env, context) => {
     if (env.NODE_ENV === "production" && env.JWT_SECRET.startsWith("local-")) {

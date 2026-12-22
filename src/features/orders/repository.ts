@@ -16,6 +16,90 @@ export interface OrderRow extends QueryResultRow {
   rider_user_id: string | null;
 }
 
+export interface LockedOrderOffer extends QueryResultRow {
+  id: string;
+  rider_id: string;
+  status: "PENDING" | "ACCEPTED";
+}
+
+export async function lockOrderOffers(
+  client: PoolClient,
+  orderId: string,
+): Promise<LockedOrderOffer[]> {
+  const result = await client.query<LockedOrderOffer>(
+    `SELECT id, rider_id, status
+       FROM dispatch_offers
+      WHERE order_id = $1 AND status IN ('PENDING', 'ACCEPTED')
+      ORDER BY id
+      FOR UPDATE`,
+    [orderId],
+  );
+  return result.rows;
+}
+
+export async function lockRiders(
+  client: PoolClient,
+  riderIds: string[],
+): Promise<void> {
+  const sortedIds = [...new Set(riderIds)].sort();
+  if (sortedIds.length === 0) return;
+  await client.query(
+    `SELECT id
+       FROM riders
+      WHERE id = ANY($1::uuid[])
+      ORDER BY id
+      FOR UPDATE`,
+    [sortedIds],
+  );
+}
+
+export async function releaseReservedSlot(
+  client: PoolClient,
+  riderId: string,
+): Promise<void> {
+  const result = await client.query(
+    `UPDATE riders
+        SET reserved_slots = reserved_slots - 1,
+            updated_at = clock_timestamp()
+      WHERE id = $1 AND reserved_slots > 0
+      RETURNING id`,
+    [riderId],
+  );
+  if (result.rowCount !== 1) {
+    throw new Error("RIDER_RESERVED_SLOT_UNDERFLOW");
+  }
+}
+
+export async function releaseActiveOrder(
+  client: PoolClient,
+  riderId: string,
+): Promise<void> {
+  const result = await client.query(
+    `UPDATE riders
+        SET active_orders = active_orders - 1,
+            updated_at = clock_timestamp()
+      WHERE id = $1 AND active_orders > 0
+      RETURNING id`,
+    [riderId],
+  );
+  if (result.rowCount !== 1) {
+    throw new Error("RIDER_ACTIVE_ORDER_UNDERFLOW");
+  }
+}
+
+export async function resolveOrderOffer(
+  client: PoolClient,
+  offerId: string,
+  status: "CANCELLED",
+): Promise<void> {
+  await client.query(
+    `UPDATE dispatch_offers
+        SET status = $2, resolved_at = clock_timestamp()
+      WHERE id = $1 AND status IN ('PENDING', 'ACCEPTED')`,
+    [offerId, status],
+  );
+}
+
 export async function findOrder(
   pool: Pool,
   orderId: string,
