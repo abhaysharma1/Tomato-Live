@@ -40,6 +40,28 @@ const envSchema = z
       .min(0)
       .max(86_400)
       .default(60),
+    RATE_LIMIT_ENABLED: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((value) => value === "true"),
+    RATE_LIMIT_ACTOR_REQUESTS: z.coerce
+      .number()
+      .int()
+      .min(20)
+      .max(10_000)
+      .default(120),
+    RATE_LIMIT_WINDOW_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(10)
+      .max(3600)
+      .default(60),
+    RATE_LIMIT_LOCATION_REQUESTS: z.coerce
+      .number()
+      .int()
+      .min(12)
+      .max(10_000)
+      .default(30),
     ETA_ROAD_MULTIPLIER: z.coerce.number().finite().min(1).max(3).default(1.3),
     ETA_AVERAGE_SPEED_KPH: z.coerce
       .number()

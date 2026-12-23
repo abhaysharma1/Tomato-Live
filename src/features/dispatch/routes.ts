@@ -7,11 +7,15 @@ import type { AuthenticatedRequest } from "../auth/types.js";
 import type { Logger } from "pino";
 import { listPendingOffers } from "./repository.js";
 import { OfferService } from "./offer-service.js";
+import type { Redis } from "ioredis";
+import { actorRateLimit } from "../../shared/http/rate-limit.js";
 
 export function dispatchRoutes(
   pool: Pool,
   env: Environment,
   logger: Logger,
+  redis: Redis,
+  rateLimit: { enabled: boolean; requests: number; windowMs: number },
 ): Router {
   const router = Router();
   const offerService = new OfferService(pool, logger);
@@ -20,6 +24,15 @@ export function dispatchRoutes(
     "/:riderId/offers",
     requireAuth(env),
     requireRole("RIDER"),
+    ...(rateLimit.enabled
+      ? [
+          actorRateLimit(redis, {
+            limit: rateLimit.requests,
+            windowMs: rateLimit.windowMs,
+            namespace: "offers",
+          }),
+        ]
+      : []),
     async (request, response) => {
       const riderId = parseRiderId(request.params["riderId"]);
       const actor = (request as AuthenticatedRequest).auth;
@@ -41,6 +54,15 @@ export function dispatchRoutes(
     "/:riderId/offers/:offerId/accept",
     requireAuth(env),
     requireRole("RIDER"),
+    ...(rateLimit.enabled
+      ? [
+          actorRateLimit(redis, {
+            limit: rateLimit.requests,
+            windowMs: rateLimit.windowMs,
+            namespace: "offer-accept",
+          }),
+        ]
+      : []),
     async (request, response) => {
       const riderId = parseRiderId(request.params["riderId"]);
       const offerId = parseUuid(request.params["offerId"], "offer");

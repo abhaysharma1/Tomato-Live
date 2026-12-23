@@ -7,6 +7,7 @@ import { AppError } from "../../shared/http/errors.js";
 import { requireAuth, requireRole } from "../auth/middleware.js";
 import type { AuthenticatedRequest } from "../auth/types.js";
 import { updateRiderLocation } from "./service.js";
+import { actorRateLimit } from "../../shared/http/rate-limit.js";
 
 const locationSchema = z.object({
   lat: z.number().finite().min(-90).max(90),
@@ -21,6 +22,15 @@ export function locationRoutes(redis: Redis, env: Environment): Router {
     "/:riderId/location",
     requireAuth(env),
     requireRole("RIDER"),
+    ...(env.RATE_LIMIT_ENABLED
+      ? [
+          actorRateLimit(redis, {
+            limit: env.RATE_LIMIT_LOCATION_REQUESTS,
+            windowMs: env.RATE_LIMIT_WINDOW_SECONDS * 1000,
+            namespace: "location",
+          }),
+        ]
+      : []),
     async (request, response) => {
       const riderId = parseRiderId(request.params["riderId"]);
       const actor = (request as AuthenticatedRequest).auth;

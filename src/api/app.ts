@@ -101,7 +101,14 @@ export function createApp({
   app.use("/api/support", supportRoutes(pool, locationRedis, env, logger));
   app.use("/api/payments", paymentRoutes(pool, env));
   app.use("/api/riders", locationRoutes(locationRedis, env));
-  app.use("/api/riders", dispatchRoutes(pool, env, logger));
+  app.use(
+    "/api/riders",
+    dispatchRoutes(pool, env, logger, locationRedis, {
+      enabled: env.RATE_LIMIT_ENABLED,
+      requests: env.RATE_LIMIT_ACTOR_REQUESTS,
+      windowMs: env.RATE_LIMIT_WINDOW_SECONDS * 1000,
+    }),
+  );
   app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

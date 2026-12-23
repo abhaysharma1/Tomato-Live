@@ -11,7 +11,7 @@ PostgreSQL owns durable business state (orders, payments, offers, capacity count
 
 Phases 01–11 are implemented: foundation, schema/migrations, auth and evaluator actors, orders/idempotency, payments, rider locations, BullMQ outbox, dispatch engine, offer accept/expire/cancel/release, SSE tracking with ETA, and AI support.
 
-Phases 01–13 are implemented. Phase 13 adds an HTTP simulator and k6 location/offer-polling load scenarios; results must be measured in a running evaluation-enabled API/worker environment. Bonus features (Phase 14) and deployment (Phase 15) are not implemented. No deployment exists and evaluator compatibility has **not** been verified: payload details not stated in the brief are proposals recorded in `docs/API_CONTRACT.md`.
+Phases 01–14 are implemented. Phase 14 enables Redis-backed actor-scoped rate limits on rider location and offer endpoints. Surge-aware dispatch and route-aware batching are intentionally disabled; capacity 2 remains separate orders, not shared routes. Phase 15 deployment is not implemented. No deployment exists and evaluator compatibility has **not** been verified: payload details not stated in the brief are proposals recorded in `docs/API_CONTRACT.md`.
 
 ## Tech stack
 

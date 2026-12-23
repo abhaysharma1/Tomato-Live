@@ -108,6 +108,48 @@ describe.skipIf(!testRedisUrl)("rider locations in Redis", () => {
     expect(await redis.zscore(riderLastSeenKey, otherRiderId)).toBeNull();
   });
 
+  it("enforces the configured per-actor location quota in Redis", async () => {
+    const riderId = randomUUID();
+    const actorId = randomUUID();
+    const limitedEnv = loadEnvironment({
+      NODE_ENV: "test",
+      JWT_SECRET: "test-secret-that-is-long-enough-for-locations",
+      RATE_LIMIT_LOCATION_REQUESTS: "12",
+      RATE_LIMIT_WINDOW_SECONDS: "60",
+    });
+    const token = issueToken(
+      { id: actorId, role: "RIDER", rider_id: riderId },
+      limitedEnv,
+    );
+    const app = createApp({
+      env: limitedEnv,
+      pool: { query: vi.fn() } as unknown as Pool,
+      locationRedis: redis,
+      logger: pino({ level: "silent" }),
+    });
+
+    const first = await request(app)
+      .post(`/api/riders/${riderId}/location`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ lat: 37.7, lng: -122.4 })
+      .expect(204);
+    expect(first.headers["ratelimit-remaining"]).toBe("11");
+    for (let count = 1; count < 12; count += 1) {
+      await request(app)
+        .post(`/api/riders/${riderId}/location`)
+        .set("Authorization", `Bearer ${token}`)
+        .send({ lat: 37.7, lng: -122.4 })
+        .expect(204);
+    }
+    const second = await request(app)
+      .post(`/api/riders/${riderId}/location`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ lat: 37.7, lng: -122.4 })
+      .expect(429);
+    expect(second.body.error.code).toBe("RATE_LIMITED");
+    await redis.del(`ratelimit:location:${actorId}`);
+  });
+
   it("expands nearest search past stale close riders", async () => {
     const staleIds = Array.from({ length: 20 }, () => randomUUID());
     riderIds.push(...staleIds);
@@ -170,6 +212,6 @@ describe.skipIf(!testRedisUrl)("rider locations in Redis", () => {
       .set("Authorization", `Bearer ${token}`)
       .send({ lat: 0, lng: 0 })
       .expect(503);
-    expect(result.body.error.code).toBe("LOCATION_STORE_UNAVAILABLE");
+    expect(result.body.error.code).toBe("RATE_LIMIT_STORE_UNAVAILABLE");
   });
 });
