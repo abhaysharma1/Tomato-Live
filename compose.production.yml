@@ -66,6 +66,8 @@ services:
       context: .
       target: runtime
     command: ["node", "dist/api/server.js"]
+    expose:
+      - "3000"
     init: true
     restart: unless-stopped
     stop_grace_period: 60s
