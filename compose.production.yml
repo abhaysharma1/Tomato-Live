@@ -112,16 +112,10 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    environment:
-      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME to a DNS name pointing here}
     ports:
       - "80:80"
-      - "443:443"
-      - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
     depends_on:
       api:
         condition: service_healthy
@@ -130,5 +124,3 @@ volumes:
   postgres_data:
   redis_location_data:
   redis_queue_data:
-  caddy_data:
-  caddy_config:

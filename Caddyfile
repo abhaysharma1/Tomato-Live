@@ -1,4 +1,4 @@
-{$PUBLIC_HOSTNAME} {
+:80 {
 	encode zstd gzip
 	reverse_proxy api:3000
 }

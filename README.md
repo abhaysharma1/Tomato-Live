@@ -11,7 +11,7 @@ PostgreSQL owns durable business state (orders, payments, offers, capacity count
 
 Phases 01–11 are implemented: foundation, schema/migrations, auth and evaluator actors, orders/idempotency, payments, rider locations, BullMQ outbox, dispatch engine, offer accept/expire/cancel/release, SSE tracking with ETA, and AI support.
 
-Phases 01–15 are implemented locally. Phase 14 enables Redis-backed actor-scoped rate limits on rider location and offer endpoints. Surge-aware dispatch and route-aware batching are intentionally disabled; capacity 2 remains separate orders, not shared routes. Phase 15 adds a production-oriented Docker image, Compose deployment, and Caddy HTTPS configuration. No deployment exists and evaluator compatibility has **not** been verified: payload details not stated in the brief are proposals recorded in `docs/API_CONTRACT.md`.
+Phases 01–15 are implemented locally. Phase 14 enables Redis-backed actor-scoped rate limits on rider location and offer endpoints. Surge-aware dispatch and route-aware batching are intentionally disabled; capacity 2 remains separate orders, not shared routes. Phase 15 adds a production-oriented Docker image, Compose deployment, and Caddy reverse proxy. The static-IP setup uses plain HTTP; no deployment exists and evaluator compatibility has **not** been verified: payload details not stated in the brief are proposals recorded in `docs/API_CONTRACT.md`.
 
 ## Tech stack
 
@@ -85,24 +85,28 @@ No ORM, query builder, frontend, Prometheus, Grafana, or OpenTelemetry.
 
    The API listens on `http://localhost:3000` by default. OpenAPI documentation is served at `http://localhost:3000/docs` and the raw spec at `http://localhost:3000/docs/openapi.json`.
 
-For a production-style single-host deployment, point a DNS A/AAAA record at the
-host first, then create a protected deployment environment file and start the
-stack:
+For a one-command deployment on a fresh Ubuntu Lightsail VM, use:
 
 ```bash
-cp .env.production.example .env.production
-# Edit .env.production; use unique random database, JWT, and webhook secrets.
-chmod 600 .env.production
-docker compose -f compose.production.yml up -d --build
+curl -fsSL \
+  https://raw.githubusercontent.com/abhaysharma1/Tomato-Live/main/scripts/deploy-lightsail.sh \
+  | sudo bash
 ```
 
-The production Compose file exposes only Caddy on ports 80/443. PostgreSQL and
-both Redis services have no published host ports and use persistent volumes.
-The migration service must complete before API or worker starts. Caddy obtains
-and renews HTTPS certificates for `PUBLIC_HOSTNAME`; DNS and inbound ports 80
-and 443 must be reachable. Configure backups and test restoration separately;
-volumes alone are not backups. Do not use the sample secrets in a real
-deployment. To check status, run
+Before running it, create the VM, attach its static IPv4, and allow inbound
+TCP 80 in the Lightsail firewall. The script clones this `main` branch into
+`/opt/tomato-live`, installs Docker if needed, creates a protected environment
+file with generated secrets on first run, builds and starts the full Compose
+stack, and checks API health. No DNS is required; use `http://STATIC-IP/`.
+Read [`docs/DEPLOYMENT_LIGHTSAIL.md`](docs/DEPLOYMENT_LIGHTSAIL.md) for
+prerequisites and operations.
+
+**This static-IP setup uses unencrypted HTTP. Do not send real credentials,
+bearer tokens, or payment data over an untrusted network.** PostgreSQL and both
+Redis services have no published host ports and use persistent volumes. The
+migration service must complete before API or worker starts. Configure
+off-instance backups and test restoration separately; volumes alone are not
+backups. To check status, run
 `docker compose -f compose.production.yml ps` and inspect logs with
 `docker compose -f compose.production.yml logs --tail=100 api worker caddy`.
 This repository does not provide a verified deployed host or production
@@ -150,6 +154,7 @@ See `.env.example` for all values. Validation is performed in `src/config/env.ts
 | `corepack pnpm simulate`                   | Run the HTTP end-to-end simulator                 |
 | `corepack pnpm load:location`              | Run k6 rider-location ingestion test              |
 | `corepack pnpm load:dispatch`              | Run k6 rider offers polling test                  |
+| `sudo bash scripts/deploy-lightsail.sh`    | Bootstrap and deploy on an Ubuntu Lightsail VM    |
 
 ## API overview
 

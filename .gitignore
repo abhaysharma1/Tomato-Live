@@ -14,4 +14,3 @@ docs/*
 tests/reports/
 tests/.env
 tests/fixtures/private/
-docs/DEPLOYMENT_LIGHTSAIL.md
