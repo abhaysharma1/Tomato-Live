@@ -4,9 +4,14 @@ coverage/
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 
 docs/
+!docs/
+docs/*
+!docs/DEPLOYMENT_LIGHTSAIL.md
 tests/reports/
 tests/.env
 tests/fixtures/private/
+docs/DEPLOYMENT_LIGHTSAIL.md

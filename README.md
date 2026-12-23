@@ -11,7 +11,7 @@ PostgreSQL owns durable business state (orders, payments, offers, capacity count
 
 Phases 01–11 are implemented: foundation, schema/migrations, auth and evaluator actors, orders/idempotency, payments, rider locations, BullMQ outbox, dispatch engine, offer accept/expire/cancel/release, SSE tracking with ETA, and AI support.
 
-Phases 01–14 are implemented. Phase 14 enables Redis-backed actor-scoped rate limits on rider location and offer endpoints. Surge-aware dispatch and route-aware batching are intentionally disabled; capacity 2 remains separate orders, not shared routes. Phase 15 deployment is not implemented. No deployment exists and evaluator compatibility has **not** been verified: payload details not stated in the brief are proposals recorded in `docs/API_CONTRACT.md`.
+Phases 01–15 are implemented locally. Phase 14 enables Redis-backed actor-scoped rate limits on rider location and offer endpoints. Surge-aware dispatch and route-aware batching are intentionally disabled; capacity 2 remains separate orders, not shared routes. Phase 15 adds a production-oriented Docker image, Compose deployment, and Caddy HTTPS configuration. No deployment exists and evaluator compatibility has **not** been verified: payload details not stated in the brief are proposals recorded in `docs/API_CONTRACT.md`.
 
 ## Tech stack
 
@@ -85,14 +85,28 @@ No ORM, query builder, frontend, Prometheus, Grafana, or OpenTelemetry.
 
    The API listens on `http://localhost:3000` by default. OpenAPI documentation is served at `http://localhost:3000/docs` and the raw spec at `http://localhost:3000/docs/openapi.json`.
 
-For production-style runs:
+For a production-style single-host deployment, point a DNS A/AAAA record at the
+host first, then create a protected deployment environment file and start the
+stack:
 
 ```bash
-corepack pnpm build
-corepack pnpm db:migrate:production
-corepack pnpm start:api
-corepack pnpm start:worker
+cp .env.production.example .env.production
+# Edit .env.production; use unique random database, JWT, and webhook secrets.
+chmod 600 .env.production
+docker compose -f compose.production.yml up -d --build
 ```
+
+The production Compose file exposes only Caddy on ports 80/443. PostgreSQL and
+both Redis services have no published host ports and use persistent volumes.
+The migration service must complete before API or worker starts. Caddy obtains
+and renews HTTPS certificates for `PUBLIC_HOSTNAME`; DNS and inbound ports 80
+and 443 must be reachable. Configure backups and test restoration separately;
+volumes alone are not backups. Do not use the sample secrets in a real
+deployment. To check status, run
+`docker compose -f compose.production.yml ps` and inspect logs with
+`docker compose -f compose.production.yml logs --tail=100 api worker caddy`.
+This repository does not provide a verified deployed host or production
+credentials.
 
 ## Environment variables
 
@@ -364,7 +378,7 @@ standard request duration/throughput/error metrics plus custom latency metrics.
 ## Limitations / not yet implemented
 
 - Simulator and k6 scripts are implemented. Local measurements are recorded in `docs/PHASE13_RESULTS.md`; they are not deployment or external evaluator results.
-- Bonus features (Redis rate limiting, surge-aware assignment, route-aware batching) are not implemented.
-- No Docker image for the app, Caddy configuration, or deployment pipeline exists; `docker-compose.yml` only provides local PostgreSQL and Redis.
+- Surge-aware assignment and route-aware batching are intentionally disabled. Redis-backed rate limiting is implemented and enabled by default.
+- The production image and Compose/Caddy deployment configuration are provided, but no deployment, external evaluator run, backup/restore drill, or public repository publication is claimed.
 - Evaluator payload details left unspecified by the brief are proposals; see `docs/API_CONTRACT.md`.
 - No frontend.
