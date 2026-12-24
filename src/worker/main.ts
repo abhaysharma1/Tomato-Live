@@ -51,6 +51,8 @@ async function main(): Promise<void> {
     async (job) => dispatchService.dispatch(job.data),
     {
       connection: clients.queueRedis as unknown as ConnectionOptions,
+      concurrency: env.DISPATCH_WORKER_CONCURRENCY,
+      
     },
   );
   dispatchWorker.on("failed", (job, error) => {
@@ -90,8 +92,10 @@ async function main(): Promise<void> {
     async (job) => expiryService.expire(job.data),
     {
       connection: clients.queueRedis as unknown as ConnectionOptions,
+      concurrency: env.OFFER_EXPIRY_WORKER_CONCURRENCY,
     },
   );
+
   expiryWorker.on("error", (error) => {
     logger.error(
       {

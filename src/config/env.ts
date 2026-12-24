@@ -40,6 +40,18 @@ const envSchema = z
       .min(0)
       .max(86_400)
       .default(60),
+    DISPATCH_WORKER_CONCURRENCY: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(50)
+      .default(1),
+    OFFER_EXPIRY_WORKER_CONCURRENCY: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(50)
+      .default(1),
     RATE_LIMIT_ENABLED: z
       .enum(["true", "false"])
       .default("true")

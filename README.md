@@ -130,6 +130,8 @@ See `.env.example` for all values. Validation is performed in `src/config/env.ts
 | `PAYMENT_WEBHOOK_SECRET`            | empty                             | Required in production; evaluation deployment uses `whsec_aiopen_r2_test` (not committed/hardcoded)      |
 | `PAYMENT_WEBHOOK_TOLERANCE_SECONDS` | `300`                             | Max webhook timestamp skew                                                                               |
 | `DISPATCH_RIDER_COOLDOWN_SECONDS`   | `60`                              | Cooldown for riders whose offer expired; `0` disables                                                    |
+| `DISPATCH_WORKER_CONCURRENCY`       | `1`                               | Dispatch jobs processed concurrently by this worker process; integer from 1 to 50                        |
+| `OFFER_EXPIRY_WORKER_CONCURRENCY`   | `1`                               | Offer-expiry jobs processed concurrently by this worker process; integer from 1 to 50                    |
 | `ETA_ROAD_MULTIPLIER`               | `1.3`                             | Haversine road-distance multiplier for ETA                                                               |
 | `ETA_AVERAGE_SPEED_KPH`             | `25`                              | Average rider speed for ETA                                                                              |
 | `LLM_PROVIDER`                      | `nvidia-nim`                      | Support provider identifier                                                                              |

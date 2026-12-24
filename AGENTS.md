@@ -9,6 +9,7 @@ Read `Plan.md`, `tech stack.md`, and `REQUIREMENTS.md` at the repository root be
 - All order/offer mutations use consistent lock order: order, offer(s), rider(s) (sorted IDs if multiple). Database constraints are the final authority. Never hold DB locks during Redis, queue or LLM calls. Retry bounded transient deadlocks/serialization errors.
 - Structured logs include request/job ID, order/rider/offer IDs, outcome, elapsed time, retry and error code where applicable. Redact tokens, passwords, authorization, webhook signatures, raw bodies, precise customer locations and secrets. Sample high-frequency successful pings at debug level; log failures and business transitions. No observability stack.
 - Add tests alongside implementation. Run lint, typecheck and relevant tests at each gate; report actual results and blockers. Update PROGRESS.md with files changed, decisions, commands/results, remaining issues. Stop after the phase and wait for approval. Do not push, deploy or create a public repo without explicit authorization; repo must be created after brief unlock.
+- For every change create a .md report in docs/changes
 
 
 ## Phase gates
