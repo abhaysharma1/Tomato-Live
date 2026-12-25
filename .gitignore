@@ -10,7 +10,7 @@ coverage/
 docs/
 !docs/
 docs/*
-!docs/DEPLOYMENT_LIGHTSAIL.md
+docs/DEPLOYMENT_LIGHTSAIL.md
 tests/reports/
 tests/.env
 tests/fixtures/private/
