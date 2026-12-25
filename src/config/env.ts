@@ -83,7 +83,7 @@ const envSchema = z
       .default(25),
     LLM_PROVIDER: z.enum(["nvidia-nim"]).default("nvidia-nim"),
     NVIDIA_API_KEY: z.string().default(""),
-    NVIDIA_NIM_MODEL: z.string().min(1).default("qwen/qwen4-35b-a3b"),
+    NVIDIA_NIM_MODEL: z.string().min(1).default("nvidia/nemotron-3.5-lightning-30b-a3b"),
     SUPPORT_RESTAURANT_DELAY_SECONDS: z.coerce
       .number()
       .int()

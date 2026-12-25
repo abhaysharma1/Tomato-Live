@@ -9,9 +9,18 @@ PostgreSQL owns durable business state (orders, payments, offers, capacity count
 
 ## Status
 
-Phases 01–11 are implemented: foundation, schema/migrations, auth and evaluator actors, orders/idempotency, payments, rider locations, BullMQ outbox, dispatch engine, offer accept/expire/cancel/release, SSE tracking with ETA, and AI support.
+Public repository: [abhaysharma1/Tomato-Live](https://github.com/abhaysharma1/Tomato-Live).
 
-Phases 01–15 are implemented locally. Phase 14 enables Redis-backed actor-scoped rate limits on rider location and offer endpoints. Surge-aware dispatch and route-aware batching are intentionally disabled; capacity 2 remains separate orders, not shared routes. Phase 15 adds a production-oriented Docker image, Compose deployment, and Caddy reverse proxy. The static-IP setup uses plain HTTP; no deployment exists and evaluator compatibility has **not** been verified: payload details not stated in the brief are proposals recorded in `docs/API_CONTRACT.md`.
+| Area                         | Feature status                                                                                                                                      |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth and roles               | Implemented: customer registration/login, JWT roles and ownership checks, flag-gated evaluator actors                                               |
+| Orders and payments          | Implemented: legal state transitions, idempotent creation, signed payment webhooks, replay rejection                                                |
+| Rider locations and dispatch | Implemented: Redis GEO/presence, async nearest-rider offers, 30-second expiry, transactional capacity reservation and release                       |
+| Tracking and support         | Implemented: authenticated SSE, approximate ETA, ownership-guarded AI tools and deterministic fallback                                              |
+| Tests and simulation         | Unit/API/integration/concurrency suites, HTTP simulator, and k6 scripts are available; service-backed and live tests require explicit configuration |
+| Bonus features               | Actor-scoped rate limiting implemented; surge-aware dispatch and shared-route batching disabled                                                     |
+| Deployment                   | Docker image, Compose, Caddy, and VM bootstrap script available; no live URL or incognito verification recorded                                     |
+
 
 ## Tech stack
 
@@ -32,7 +41,6 @@ Phases 01–15 are implemented locally. Phase 14 enables Redis-backed actor-scop
 | Tests               | Vitest, Supertest, real PostgreSQL/Redis integration tests                           |
 | Tooling             | pnpm 12.30.1 (Corepack), ESLint, Prettier, tsx                                       |
 
-No ORM, query builder, frontend, Prometheus, Grafana, or OpenTelemetry.
 
 ## Prerequisites
 
@@ -68,7 +76,7 @@ No ORM, query builder, frontend, Prometheus, Grafana, or OpenTelemetry.
    cp .env.example .env
    ```
 
-   Defaults match Docker Compose. Set `JWT_SECRET`, `PAYMENT_WEBHOOK_SECRET`, and `NVIDIA_API_KEY` as needed. In production, the API refuses to start unless `JWT_SECRET` and `PAYMENT_WEBHOOK_SECRET` are explicitly set and `ENABLE_EVAL_ENDPOINTS=false`.
+   Defaults match Docker Compose. Set `JWT_SECRET`, `PAYMENT_WEBHOOK_SECRET`, and `NVIDIA_API_KEY` as needed. Production validation rejects the built-in local JWT secret and requires a nonempty payment webhook secret. Keep `ENABLE_EVAL_ENDPOINTS=false` for ordinary deployments; enable it only on an isolated evaluation instance. The flag exposes unauthenticated actor creation and is not an admin login.
 
 4. Apply database migrations:
 
@@ -98,17 +106,15 @@ TCP 80 in the Lightsail firewall. The script clones this `main` branch into
 `/opt/tomato-live`, installs Docker if needed, creates a protected environment
 file with generated secrets on first run, builds and starts the full Compose
 stack, and checks API health. No DNS is required; use `http://STATIC-IP/`.
-Read [`docs/DEPLOYMENT_LIGHTSAIL.md`](docs/DEPLOYMENT_LIGHTSAIL.md) for
-prerequisites and operations.
+Inspect [`scripts/deploy-lightsail.sh`](scripts/deploy-lightsail.sh) before
+running a downloaded script with root privileges.
 
-**This static-IP setup uses unencrypted HTTP. Do not send real credentials,
-bearer tokens, or payment data over an untrusted network.** PostgreSQL and both
-Redis services have no published host ports and use persistent volumes. The
+ PostgreSQL and both Redis services have no published host ports and use persistent volumes. The
 migration service must complete before API or worker starts. Configure
 off-instance backups and test restoration separately; volumes alone are not
 backups. To check status, run
-`docker compose -f compose.production.yml ps` and inspect logs with
-`docker compose -f compose.production.yml logs --tail=100 api worker caddy`.
+`docker compose --env-file .env.production -f compose.production.yml ps` and inspect logs with
+`docker compose --env-file .env.production -f compose.production.yml logs --tail=100 api worker caddy`.
 This repository does not provide a verified deployed host or production
 credentials.
 
@@ -116,28 +122,28 @@ credentials.
 
 See `.env.example` for all values. Validation is performed in `src/config/env.ts` at startup.
 
-| Variable                            | Default                           | Notes                                                                                                    |
-| ----------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                          | `development`                     | `development`, `test`, or `production`                                                                   |
-| `HOST` / `PORT`                     | `0.0.0.0` / `3000`                | API bind address                                                                                         |
-| `LOG_LEVEL`                         | `info`                            | Pino level                                                                                               |
-| `DATABASE_URL`                      | local Compose Postgres            | PostgreSQL connection string                                                                             |
-| `REDIS_LOCATION_URL`                | `redis://localhost:6379/0`        | Location/presence/Pub/Sub Redis                                                                          |
-| `REDIS_QUEUE_URL`                   | `redis://localhost:6380/0`        | BullMQ Redis                                                                                             |
-| `ENABLE_EVAL_ENDPOINTS`             | `false`                           | Enables `POST /api/eval/actors`; must be `false` in production                                           |
-| `JWT_SECRET`                        | local-only default                | At least 32 characters; must be explicit in production                                                   |
-| `JWT_ISSUER` / `JWT_AUDIENCE`       | `tomato-live` / `tomato-live-api` | JWT verification claims                                                                                  |
-| `PAYMENT_WEBHOOK_SECRET`            | empty                             | Required in production; evaluation deployment uses `whsec_aiopen_r2_test` (not committed/hardcoded)      |
-| `PAYMENT_WEBHOOK_TOLERANCE_SECONDS` | `300`                             | Max webhook timestamp skew                                                                               |
-| `DISPATCH_RIDER_COOLDOWN_SECONDS`   | `60`                              | Cooldown for riders whose offer expired; `0` disables                                                    |
-| `DISPATCH_WORKER_CONCURRENCY`       | `1`                               | Dispatch jobs processed concurrently by this worker process; integer from 1 to 50                        |
-| `OFFER_EXPIRY_WORKER_CONCURRENCY`   | `1`                               | Offer-expiry jobs processed concurrently by this worker process; integer from 1 to 50                    |
-| `ETA_ROAD_MULTIPLIER`               | `1.3`                             | Haversine road-distance multiplier for ETA                                                               |
-| `ETA_AVERAGE_SPEED_KPH`             | `25`                              | Average rider speed for ETA                                                                              |
-| `LLM_PROVIDER`                      | `nvidia-nim`                      | Support provider identifier                                                                              |
-| `NVIDIA_API_KEY`                    | empty                             | Required for live LLM tool calling; missing key falls back to deterministic answers                      |
-| `NVIDIA_NIM_MODEL`                  | `qwen/qwen4-35b-a3b`              | Model override                                                                                           |
-| `SUPPORT_*_SECONDS`                 | thresholds                        | Delay classification thresholds: restaurant `900`, no rider `120`, delivery `1800`, rider response `120` |
+| Variable                            | Default                           | Notes                                                                                                                                       |
+| ----------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                          | `development`                     | `development`, `test`, or `production`                                                                                                      |
+| `HOST` / `PORT`                     | `0.0.0.0` / `3000`                | API bind address                                                                                                                            |
+| `LOG_LEVEL`                         | `info`                            | Pino level                                                                                                                                  |
+| `DATABASE_URL`                      | local Compose Postgres            | PostgreSQL connection string                                                                                                                |
+| `REDIS_LOCATION_URL`                | `redis://localhost:6379/0`        | Location/presence/Pub/Sub Redis                                                                                                             |
+| `REDIS_QUEUE_URL`                   | `redis://localhost:6380/0`        | BullMQ Redis                                                                                                                                |
+| `ENABLE_EVAL_ENDPOINTS`             | `false`                           | Enables public `POST /api/eval/actors`; isolated evaluation only, otherwise leave disabled                                                  |
+| `JWT_SECRET`                        | local-only default                | At least 32 characters; must be explicit in production                                                                                      |
+| `JWT_ISSUER` / `JWT_AUDIENCE`       | `tomato-live` / `tomato-live-api` | JWT verification claims                                                                                                                     |
+| `PAYMENT_WEBHOOK_SECRET`            | empty                             | Required in production; configure public test value `whsec_aiopen_r2_test` only for isolated evaluation; not hardcoded in app configuration |
+| `PAYMENT_WEBHOOK_TOLERANCE_SECONDS` | `300`                             | Max webhook timestamp skew                                                                                                                  |
+| `DISPATCH_RIDER_COOLDOWN_SECONDS`   | `60`                              | Cooldown for riders whose offer expired; `0` disables                                                                                       |
+| `DISPATCH_WORKER_CONCURRENCY`       | `1`                               | Dispatch jobs processed concurrently by this worker process; integer from 1 to 50                                                           |
+| `OFFER_EXPIRY_WORKER_CONCURRENCY`   | `1`                               | Offer-expiry jobs processed concurrently by this worker process; integer from 1 to 50                                                       |
+| `ETA_ROAD_MULTIPLIER`               | `1.3`                             | Haversine road-distance multiplier for ETA                                                                                                  |
+| `ETA_AVERAGE_SPEED_KPH`             | `25`                              | Average rider speed for ETA                                                                                                                 |
+| `LLM_PROVIDER`                      | `nvidia-nim`                      | Support provider identifier                                                                                                                 |
+| `NVIDIA_API_KEY`                    | empty                             | Required for live LLM tool calling; missing key falls back to deterministic answers                                                         |
+| `NVIDIA_NIM_MODEL`                  | see configuration                 | Explicit override; `.env.example` uses `qwen/qwen4-35b-a3b`; startup fallback is defined in `src/config/env.ts`                             |
+| `SUPPORT_*_SECONDS`                 | thresholds                        | Delay classification thresholds: restaurant `900`, no rider `120`, delivery `1800`, rider response `120`                                    |
 
 ## Scripts
 
@@ -185,6 +191,44 @@ Proposed status policy: `400` malformed input, `401` unauthenticated, `403` role
 | `POST` | `/api/auth/login`    | public             | `{email, password}` returns `{id, role, token}`                           |
 | `GET`  | `/api/auth/me`       | bearer             | Returns `{id, role}`                                                      |
 | `POST` | `/api/eval/actors`   | public, flag-gated | Provision evaluation actors; exact brief shape below                      |
+
+### Test logins and demo access
+
+There are **no pre-seeded accounts or shared live credentials**. Use a fresh,
+disposable local database and create the following example customer yourself.
+The password below is public demo data, not a production credential.
+
+```bash
+curl -X POST http://localhost:3000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"demo.customer@example.test","password":"LocalDemoOnly-2026!","display_name":"Demo Customer"}'
+
+curl -X POST http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"demo.customer@example.test","password":"LocalDemoOnly-2026!"}'
+```
+
+Copy the returned token into your API client's bearer authorization field.
+Repeating registration for the same email returns `409`; use login afterward.
+Tokens expire after one hour. There is no browser login page.
+
+For rider, restaurant, and additional customer access, set
+`ENABLE_EVAL_ENDPOINTS=true` in the local `.env`, restart the API, and run:
+
+```bash
+curl -X POST http://localhost:3000/api/eval/actors \
+  -H "Content-Type: application/json" \
+  -d '{"riders":2,"restaurants":1,"customers":1,"near":{"lat":37.7,"lng":-122.4},"rider_capacity":2}'
+```
+
+Use `riders[i].token`, `restaurants[i].token`, or `customers[i].token` for
+that role, and the corresponding `id` in requests. These actors do not have
+email/password logins; re-provision when tokens expire. Riders become online
+only after sending a location ping. This hook creates no admin; public
+registration cannot grant privileged roles. Never commit the returned tokens.
+Disable the hook when finished. No deployed test account is claimed.
+
+### Evaluator actor contract
 
 `POST /api/eval/actors` requires `ENABLE_EVAL_ENDPOINTS=true`. Request:
 
@@ -309,7 +353,25 @@ curl -N http://localhost:3000/api/orders/<uuid>/track \
 }
 ```
 
-The provider (NVIDIA NIM, OpenAI-compatible function calling) can call read-only tools `get_order_details`, `get_rider_tracking`, `get_dispatch_details`, and `classify_delay`. Every tool independently enforces order ownership and cannot switch order IDs, run arbitrary SQL, or mutate state. The model's prose is never returned: `answer`, `status`, `delay_reason`, and `eta_seconds` are constructed from verified server-side tool results. Delays are classified deterministically as one of `PAYMENT_PENDING`, `RESTAURANT_DELAY`, `NO_RIDER_AVAILABLE`, `RIDER_NOT_RESPONDING`, `RIDER_OFFLINE`, `DELIVERY_DELAY`, `ON_SCHEDULE`, or `UNKNOWN`. Provider errors or a missing `NVIDIA_API_KEY` fall back to deterministic answers. Calls use an 8-second timeout and at most four tool iterations.
+The provider (NVIDIA NIM, OpenAI-compatible function calling) can call read-only tools `get_order_details`, `get_rider_tracking`, `get_dispatch_details`, and `classify_delay`. Every tool independently enforces order ownership and cannot switch order IDs, run arbitrary SQL, or mutate state. The model's prose is never returned: `answer`, `status`, `delay_reason`, and `eta_seconds` are constructed from verified server-side tool results. Delays are classified deterministically as one of `PAYMENT_PENDING`, `RESTAURANT_DELAY`, `NO_RIDER_AVAILABLE`, `RIDER_NOT_RESPONDING`, `RIDER_OFFLINE`, `DELIVERY_DELAY`, `ON_SCHEDULE`, or `UNKNOWN`. Provider errors or a missing `NVIDIA_API_KEY` fall back to deterministic answers. Each provider HTTP request has an 8-second timeout, not an overall support-request deadline; consultation allows at most four tool calls across four iterations.
+
+## AI usage log
+
+This disclosure separates AI assistance during development from the runtime
+support feature. It is not a reconstructed prompt transcript.
+
+| Scope / date                    | AI usage                                                                                                                                           | Evidence and limits                                                                                                                    |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Earlier development             | Local progress records describe agent-assisted planning, implementation, tests, debugging, and a switch from Gemini to NVIDIA NIM                  | A complete historical model/prompt/session inventory is unavailable; no exact historical prompts or model attribution are invented     |
+| December 26, 2026 audit         | OpenCode assistant (GPT-6.1 Sol) inspected repository visibility/history, documentation, required routes/tool names, and ran redacted secret scans | Gitleaks 8.30.1 found no leaks in the scanned Git history and tracked snapshot; this is not proof that every possible secret is absent |
+| December 26, 2026 documentation | The same assistant updated this README and authored root `Architecture.md` from source, SQL migrations, and existing project records               | Documentation changes only; existing application changes were left untouched; no deployment or live account was fabricated             |
+| Runtime support                 | NVIDIA NIM performs native function calling using `NVIDIA_NIM_MODEL`                                                                               | Four allowlisted read-only tools; server-rendered facts and fallback, not unrestricted model-generated answers                         |
+
+New development sessions should record the date, tool/model when known,
+scope, relevant files, and actual verification results. Do not include secrets,
+bearer tokens, private prompts, or customer data. Prior local provider smoke
+tests are historical evidence, not a claim that the provider was retested for
+this documentation update.
 
 ## Architecture and guarantees
 
@@ -322,7 +384,13 @@ The provider (NVIDIA NIM, OpenAI-compatible function calling) can call read-only
 - **Migrations**: `NNNN_name.sql` files are applied forward-only with SHA-256 checksum ledger, advisory lock serialization, per-migration transaction, and rejection of modified/missing applied files. Never edit an applied migration; add a new version.
 - **Logging/redaction**: structured Pino logs include request/job and entity IDs, outcome, elapsed time, retry, and error codes. Tokens, passwords, authorization, signatures, raw bodies, secrets, and precise customer locations are redacted; successful high-frequency pings are sampled at debug level.
 
-More detail: `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/API_CONTRACT.md`, `docs/Tech Stack.md`, `docs/Plan.md`, and `docs/PROGRESS.md` (note: `docs/` is excluded by `.gitignore` in the current working tree).
+The public architecture reference is [Architecture.md](Architecture.md).
+The implemented schema is in
+[`src/db/migrations`](src/db/migrations), and the executable API specification
+is in [`src/api/openapi.ts`](src/api/openapi.ts) and served at `/docs`.
+Additional planning, contract, progress, and measurement records exist locally
+under `docs/`, which is ignored by Git; those files are not prerequisites for
+following this README from a fresh clone.
 
 ## Testing
 
@@ -384,8 +452,8 @@ standard request duration/throughput/error metrics plus custom latency metrics.
 
 ## Limitations / not yet implemented
 
-- Simulator and k6 scripts are implemented. Local measurements are recorded in `docs/PHASE13_RESULTS.md`; they are not deployment or external evaluator results.
+- Simulator and k6 scripts are implemented. Historical local measurement records are not deployment or external evaluator results; rerun the scripts against your configured environment.
 - Surge-aware assignment and route-aware batching are intentionally disabled. Redis-backed rate limiting is implemented and enabled by default.
-- The production image and Compose/Caddy deployment configuration are provided, but no deployment, external evaluator run, backup/restore drill, or public repository publication is claimed.
-- Evaluator payload details left unspecified by the brief are proposals; see `docs/API_CONTRACT.md`.
+- The production image and Compose/Caddy deployment configuration are provided, and the repository is public. A live URL, incognito check, external evaluator run, and backup/restore drill remain unverified.
+- Evaluator payload details left unspecified by the brief are implementation proposals; the API overview above and `/docs` describe the implemented shapes, not a verified evaluator pass.
 - No frontend.
