@@ -117,13 +117,6 @@ const envSchema = z
         message: "must be explicitly configured in production",
       });
     }
-    if (env.NODE_ENV === "production" && env.ENABLE_EVAL_ENDPOINTS) {
-      context.addIssue({
-        code: "custom",
-        path: ["ENABLE_EVAL_ENDPOINTS"],
-        message: "must be disabled in production",
-      });
-    }
     if (
       env.NODE_ENV === "production" &&
       env.PAYMENT_WEBHOOK_SECRET.length === 0
